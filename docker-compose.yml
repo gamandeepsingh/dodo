@@ -1,0 +1,46 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: dodo
+      POSTGRES_PASSWORD: dodo
+      POSTGRES_DB: dodo
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dodo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  mock-psp:
+    build:
+      context: .
+      dockerfile: Dockerfile.psp
+    environment:
+      PORT: "3001"
+      RUST_LOG: "mock_psp=info"
+    ports:
+      - "3001:3001"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 2 bash -c '</dev/tcp/localhost/3001' 2>/dev/null && echo ok || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  invoice-service:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    environment:
+      DATABASE_URL: postgres://dodo:dodo@postgres:5432/dodo
+      PSP_BASE_URL: http://mock-psp:3001
+      PORT: "3000"
+      RUST_LOG: "invoice_service=info,tower_http=debug"
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock-psp:
+        condition: service_healthy

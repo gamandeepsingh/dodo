@@ -1,0 +1,197 @@
+### Variables — fill in after each creation step
+@base = http://localhost:3000
+@api_key = dodo_sk_36f1e85c5b7a89f60ab12976c28c6895cfb039db500233c662e9bfcf767bf499
+@business_id = 4d2277e8-e298-4301-a445-d8fa89867088
+@customer_id = 1ed80447-8fe0-4c82-8a6b-6aa49a1ba72d
+@invoice_id = 62056775-35a6-4dd5-b0dc-97c7cf1a599a
+
+###############################################################################
+# BUSINESSES
+###############################################################################
+
+### Create business — copy api_key from response
+POST {{base}}/businesses
+Content-Type: application/json
+
+{
+  "name": "Acme Corp"
+}
+
+###############################################################################
+# CUSTOMERS
+###############################################################################
+
+### Create customer
+POST {{base}}/customers
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+
+{
+  "name": "Jane Smith",
+  "email": "jane@example.com"
+}
+
+### List customers
+GET {{base}}/customers
+Authorization: Bearer {{api_key}}
+
+### Get customer by ID
+GET {{base}}/customers/{{customer_id}}
+Authorization: Bearer {{api_key}}
+
+###############################################################################
+# INVOICES
+###############################################################################
+
+### Create invoice (state = draft)
+POST {{base}}/invoices
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+
+{
+  "customer_id": "{{customer_id}}",
+  "due_date": "2026-06-30",
+  "line_items": [
+    { "description": "Consulting", "quantity": 2, "unit_amount_cents": 15000 },
+    { "description": "Setup fee",  "quantity": 1, "unit_amount_cents": 5000 }
+  ]
+}
+
+### List all invoices
+GET {{base}}/invoices
+Authorization: Bearer {{api_key}}
+
+### List invoices filtered by state
+GET {{base}}/invoices?state=draft
+Authorization: Bearer {{api_key}}
+
+### Get invoice by ID
+GET {{base}}/invoices/{{invoice_id}}
+Authorization: Bearer {{api_key}}
+
+### Finalize invoice (draft → open)
+POST {{base}}/invoices/{{invoice_id}}/finalize
+Authorization: Bearer {{api_key}}
+
+### Void invoice (draft or open → void)
+POST {{base}}/invoices/{{invoice_id}}/void
+Authorization: Bearer {{api_key}}
+
+### Mark invoice uncollectible (open → uncollectible)
+POST {{base}}/invoices/{{invoice_id}}/mark-uncollectible
+Authorization: Bearer {{api_key}}
+
+###############################################################################
+# PAYMENTS
+###############################################################################
+
+### Pay invoice — success
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-success-001
+
+{
+  "card_token": "tok_success"
+}
+
+### Pay invoice — insufficient funds
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-fail-001
+
+{
+  "card_token": "tok_insufficient_funds"
+}
+
+### Pay invoice — card declined
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-fail-002
+
+{
+  "card_token": "tok_card_declined"
+}
+
+### Pay invoice — PSP timeout (service returns after ~10s with failure)
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-timeout-001
+
+{
+  "card_token": "tok_timeout"
+}
+
+### Pay invoice — PSP network error
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-neterr-001
+
+{
+  "card_token": "tok_network_error"
+}
+
+### Replay same payment — idempotency check (reuse a key from above)
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-success-001
+
+{
+  "card_token": "tok_success"
+}
+
+###############################################################################
+# WEBHOOKS
+###############################################################################
+
+### Register webhook endpoint
+POST {{base}}/webhooks/endpoints
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+
+{
+  "url": "https://webhook.site/REPLACE_WITH_YOUR_ID"
+}
+
+### List webhook endpoints
+GET {{base}}/webhooks/endpoints
+Authorization: Bearer {{api_key}}
+
+###############################################################################
+# ERROR CASES
+###############################################################################
+
+### Missing auth header → 401
+GET {{base}}/customers
+
+### Wrong API key → 401
+GET {{base}}/customers
+Authorization: Bearer dodo_sk_wrong
+
+### Invalid invoice state filter → 400
+GET {{base}}/invoices?state=invalid_state
+Authorization: Bearer {{api_key}}
+
+### Pay non-open invoice → 422
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+Idempotency-Key: pay-bad-001
+
+{
+  "card_token": "tok_success"
+}
+
+### Missing Idempotency-Key → 400
+POST {{base}}/invoices/{{invoice_id}}/pay
+Authorization: Bearer {{api_key}}
+Content-Type: application/json
+
+{
+  "card_token": "tok_success"
+}
